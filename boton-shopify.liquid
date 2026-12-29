@@ -1,0 +1,9 @@
+<!-- Cambie SU-PROYECTO por la dirección que le dé Vercel -->
+<button type="button" class="button" style="width:100%" id="pago21">Pagar con Yappy o transferencia</button>
+<script>
+document.getElementById("pago21").onclick = function () {
+  var i = document.querySelector('form[action*="/cart/add"] [name="id"]');
+  var v = i ? i.value : "{{ product.selected_or_first_available_variant.id }}";
+  location.href = "https://SU-PROYECTO.vercel.app/?producto={{ product.handle }}&variant_id=" + v;
+};
+</script>
