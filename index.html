@@ -78,8 +78,8 @@ form.onsubmit = async e => {
     const d = Object.fromEntries(new FormData(form)); delete d.foto;
     const r = await fetch("/api/pedido", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...d, ...ids, imagen: await reducir(form.foto.files[0]) }) });
-    if (!r.ok) throw 0;
+    if (!r.ok) throw new Error(`${r.status} ${(await r.json().catch(() => ({}))).error || ""}`);
     form.hidden = true; aviso.textContent = "Recibimos su comprobante. Le escribiremos por WhatsApp al confirmar el pago.";
-  } catch { enviar.disabled = false; aviso.textContent = "No se pudo enviar. Revise la imagen e intente otra vez."; }
+  } catch (err) { enviar.disabled = false; aviso.textContent = "No se pudo enviar: " + err.message; }
 };
 </script></body></html>
