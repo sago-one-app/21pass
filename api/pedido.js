@@ -8,11 +8,11 @@ export default async function handler(req, res) {
     const b = req.body || {};
     const p = await buscar(b.producto, b.variant_id);
     if (!p || !p.disponible) return res.status(400).json({ error: "Producto no disponible" });
-    if (!corto(b.nombre) || !corto(b.whatsapp) || typeof b.imagen !== "string" || !b.imagen.startsWith("/9j/") || b.imagen.length > 1500000)
+    if (!corto(b.nombre) || !corto(b.whatsapp) || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(corto(b.correo)) || typeof b.imagen !== "string" || !b.imagen.startsWith("/9j/") || b.imagen.length > 1500000)
       return res.status(400).json({ error: "Faltan datos o la imagen no es válida" });
     const id = randomUUID().slice(0, 8).toUpperCase();
     const pedido = { id, fecha: new Date().toISOString(), juego: p.titulo, version: p.variante, precio: p.precio,
-      metodo: corto(b.metodo), nombre: corto(b.nombre), whatsapp: corto(b.whatsapp), estado: "Pendiente" };
+      metodo: corto(b.metodo), nombre: corto(b.nombre), whatsapp: corto(b.whatsapp), correo: corto(b.correo), estado: "Pendiente" };
     await db("SET", `img:${id}`, b.imagen);
     await db("HSET", "pedidos", id, JSON.stringify(pedido));
     await avisar(pedido).catch(() => {}); // el aviso no detiene el pedido

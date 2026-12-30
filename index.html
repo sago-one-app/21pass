@@ -2,28 +2,54 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pagar en 21Pass</title>
 <style>
-:root{color-scheme:light dark;--f:#eef0f6;--c:#fff;--t:#151a2d;--a:#3b2fd9}
-@media(prefers-color-scheme:dark){:root{--f:#10121c;--c:#1b1e2d;--t:#eef0f6;--a:#8d83ff}}
+:root{color-scheme:dark;--f:#000;--c:#0b0f0c;--t:#eafff0;--a:#22e06b}
 body{margin:0;padding:20px;background:var(--f);color:var(--t);font:16px/1.5 system-ui,sans-serif}
 main{max-width:420px;margin:auto;background:var(--c);padding:24px;border-radius:14px}
 #total{font-size:2.6rem;font-weight:800;margin:4px 0}
 label{display:block;margin-top:14px;font-weight:600}
 input,select,button{box-sizing:border-box;width:100%;padding:12px;margin-top:4px;font:inherit;border-radius:8px;border:1px solid #8886}
-button{margin-top:22px;background:var(--a);color:var(--c);border:0;font-weight:700}
+button{margin-top:22px;background:var(--a);color:#000;border:0;font-weight:700}
 button:disabled{opacity:.5}
 #datos{padding:12px;border-left:4px solid var(--a);white-space:pre-line}
+main{border:1px solid #22e06b55}
+#total{color:var(--a)}
+input,select{background:#000;color:var(--t);border-color:#22e06b88}
+#portada{display:block;width:100%;max-height:340px;object-fit:contain;margin:12px 0;border-radius:10px}
+#portada[hidden]{display:none}
+.fila{display:flex;gap:10px}.fila button{margin-top:6px;background:#000;color:var(--t);border:1px solid #22e06b88}
+.fila button[aria-pressed=true]{background:var(--a);color:#000}
+[hidden]{display:none!important}
+.alerta{border:1px solid var(--a);border-radius:8px;padding:12px}
 </style></head><body><main>
 <div>21Pass</div>
+<img id="portada" alt="" hidden>
 <div id="nombreProducto">Cargando producto…</div><div id="total"></div>
 <form id="form">
-<label>Consola y versión<select id="version"></select></label>
-<label>País<select id="pais" required></select></label>
+<section id="paso1">
+<div>Consola</div>
+<div class="fila"><button type="button" id="ps4" disabled>PS4</button><button type="button" id="ps5" disabled>PS5</button></div>
+<label>Versión<select id="version" disabled></select></label>
+<button type="button" id="verificar" disabled>Verificar selección</button>
+<p id="verificado" role="status"></p>
+<label>País<select id="pais" disabled></select></label>
+<button type="button" id="continuar" disabled>Continuar</button>
+</section>
+<section id="paso2" hidden>
+<label>Nombre<input name="nombre" maxlength="80" autocomplete="name"></label>
+<label>WhatsApp (con código de país)<input name="whatsapp" type="tel" maxlength="20" autocomplete="tel"></label>
+<label>Correo electrónico<input name="correo" type="email" maxlength="80" autocomplete="email"></label>
+<p class="alerta">Revise bien sus datos antes de continuar: por estos medios nos pondremos en contacto con usted para entregarle el juego.</p>
+<button type="button" id="irPago">Ir al pago</button>
+<div class="fila"><button type="button" id="volver1">Volver</button></div>
+</section>
+<section id="paso3" hidden>
+<p id="resumen" class="alerta"></p>
 <label>Método de pago<select name="metodo"></select></label>
 <p id="datos"></p>
-<label>Su nombre<input name="nombre" required maxlength="80"></label>
-<label>Su WhatsApp<input name="whatsapp" type="tel" required maxlength="20"></label>
-<label>Foto del comprobante<input name="foto" type="file" accept="image/*" required></label>
-<button id="enviar" disabled>Enviar comprobante</button>
+<label>Foto del comprobante<input name="foto" type="file" accept="image/*"></label>
+<button id="enviar">Enviar comprobante</button>
+<div class="fila"><button type="button" id="volver2">Volver</button></div>
+</section>
 </form><p id="aviso" role="status"></p>
 </main><script>
 // Datos de cobro por país. Para agregar otro país, copie el bloque de Panamá.
@@ -40,30 +66,58 @@ const PAISES = {
 };
 const q = new URLSearchParams(location.search);
 const ids = { producto: q.get("producto"), variant_id: q.get("variant_id") };
-const ver = () => datos.textContent = PAISES[pais.value][form.metodo.value.split(" - ")[1]];
+let prod;
+const consultar = id => fetch("/api/producto?" + new URLSearchParams({ producto: ids.producto, variant_id: id }))
+  .then(r => r.ok ? r.json() : Promise.reject());
+const consolaDe = o => ((o.nombre.match(/PS[45]/i) || prod.titulo.match(/PS[45]/i) || [""])[0]).toUpperCase();
+const sirve = (o, c) => o.disponible && (!consolaDe(o) || consolaDe(o) === c);
+function reiniciar() { pais.disabled = continuar.disabled = true; verificado.textContent = ""; }
+function elegir() {
+  const o = prod.opciones.find(x => x.id === version.value);
+  ids.variant_id = o.id; total.textContent = "$" + o.precio; verificar.disabled = false; reiniciar();
+}
+function consola(c, preferida) {
+  ps4.setAttribute("aria-pressed", c === "PS4"); ps5.setAttribute("aria-pressed", c === "PS5");
+  const lista = prod.opciones.filter(o => sirve(o, c));
+  version.replaceChildren(...lista.map(o => new Option(`${o.nombre} - $${o.precio}`, o.id)));
+  if (lista.some(o => o.id === preferida)) version.value = preferida;
+  version.disabled = false; elegir();
+}
+ps4.onclick = () => consola("PS4"); ps5.onclick = () => consola("PS5");
+version.onchange = elegir;
+consultar(ids.variant_id).then(p => {
+  prod = p; nombreProducto.textContent = p.titulo;
+  if (p.imagen) { portada.src = p.imagen; portada.alt = p.titulo; portada.hidden = false; }
+  ps4.disabled = !p.opciones.some(o => sirve(o, "PS4"));
+  ps5.disabled = !p.opciones.some(o => sirve(o, "PS5"));
+  const actual = p.opciones.find(o => o.id === ids.variant_id && o.disponible) || p.opciones.find(o => o.disponible);
+  if (!actual) { total.textContent = "Agotado"; return; }
+  consola(consolaDe(actual) || "PS4", actual.id);
+}).catch(() => nombreProducto.textContent = "No encontramos el producto. Vuelva a la tienda e intente de nuevo.");
+verificar.onclick = async () => {
+  verificado.textContent = "Verificando…";
+  try {
+    const p = await consultar(ids.variant_id);
+    if (!p.disponible) throw 0;
+    total.textContent = "$" + p.precio; pais.disabled = continuar.disabled = false;
+    verificado.textContent = `Disponible: ${version.selectedOptions[0].text}. Ahora elija su país.`;
+  } catch { reiniciar(); verificado.textContent = "No está disponible. Elija otra versión o intente de nuevo."; }
+};
 pais.replaceChildren(...Object.keys(PAISES).map(n => new Option(n)));
-const metodos = () => {
+const mostrar = n => [paso1, paso2, paso3].forEach((s, i) => s.hidden = i !== n - 1);
+const ver = () => datos.textContent = PAISES[pais.value][form.metodo.value.split(" - ")[1]];
+form.metodo.onchange = ver;
+continuar.onclick = () => mostrar(2);
+volver1.onclick = () => mostrar(1);
+volver2.onclick = () => mostrar(2);
+irPago.onclick = () => {
+  const campos = [form.nombre, form.whatsapp, form.correo];
+  for (const c of campos) { c.required = true; c.value = c.value.trim(); if (!c.reportValidity()) return; }
   form.metodo.replaceChildren(...Object.keys(PAISES[pais.value]).map(n => new Option(n, pais.value + " - " + n)));
   ver();
+  resumen.textContent = `${prod.titulo} · ${version.selectedOptions[0].text} · ${form.nombre.value} · ${form.whatsapp.value} · ${form.correo.value}`;
+  mostrar(3);
 };
-pais.onchange = metodos; form.metodo.onchange = ver; metodos();
-fetch("/api/producto?" + new URLSearchParams(ids)).then(r => r.ok ? r.json() : Promise.reject())
-  .then(p => {
-    nombreProducto.textContent = p.titulo;
-    version.replaceChildren(...p.opciones.map(o => {
-      const op = new Option(o.disponible ? `${o.nombre} - $${o.precio}` : `${o.nombre} (agotado)`, o.id);
-      op.disabled = !o.disponible;
-      return op;
-    }));
-    const libre = p.opciones.find(o => o.id === ids.variant_id && o.disponible) || p.opciones.find(o => o.disponible);
-    const elegir = () => {
-      const o = p.opciones.find(x => x.id === version.value);
-      ids.variant_id = o.id; total.textContent = "$" + o.precio; enviar.disabled = false;
-    };
-    if (!libre) { total.textContent = "Agotado"; return; }
-    version.value = libre.id; version.onchange = elegir; elegir();
-  })
-  .catch(() => nombreProducto.textContent = "No encontramos el producto. Vuelva a la tienda e intente de nuevo.");
 async function reducir(file) {
   const img = await createImageBitmap(file);
   const k = Math.min(1, 1200 / Math.max(img.width, img.height));
@@ -73,13 +127,17 @@ async function reducir(file) {
   return c.toDataURL("image/jpeg", .7).split(",")[1];
 }
 form.onsubmit = async e => {
-  e.preventDefault(); enviar.disabled = true; aviso.textContent = "Enviando…";
+  e.preventDefault();
+  if (paso3.hidden) return;
+  if (!form.foto.files[0]) { aviso.textContent = "Adjunte la foto del comprobante."; return; }
+  enviar.disabled = true; aviso.textContent = "Enviando…";
   try {
     const d = Object.fromEntries(new FormData(form)); delete d.foto;
     const r = await fetch("/api/pedido", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...d, ...ids, imagen: await reducir(form.foto.files[0]) }) });
     if (!r.ok) throw new Error(`${r.status} ${(await r.json().catch(() => ({}))).error || ""}`);
-    form.hidden = true; aviso.textContent = "Recibimos su comprobante. Le escribiremos por WhatsApp al confirmar el pago.";
+    const { id } = await r.json();
+    form.hidden = true; aviso.textContent = `Recibimos su comprobante. Pedido ${id}. Le contactaremos al confirmar el pago.`;
   } catch (err) { enviar.disabled = false; aviso.textContent = "No se pudo enviar: " + err.message; }
 };
 </script></body></html>

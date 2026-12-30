@@ -80,7 +80,7 @@ function filtrar() {
     };
     a.append(el("strong", `${p.id} · ${p.juego} ${p.version} · $${p.precio}`),
       el("div", new Date(p.fecha).toLocaleString("es-PA")),
-      el("div", `${p.nombre} · ${p.whatsapp} · ${p.metodo}`), estado, " ", ver);
+      el("div", `${p.nombre} · ${p.whatsapp} · ${p.correo || "sin correo"} · ${p.metodo}`), estado, " ", ver);
     return a;
   }));
 }
