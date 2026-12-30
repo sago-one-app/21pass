@@ -4,13 +4,21 @@
 <style>
 :root{color-scheme:light dark}
 body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;padding:16px;max-width:700px}
+#filtros{display:flex;flex-wrap:wrap;gap:8px}
+table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid #8886;padding:6px;text-align:right}td:first-child,th:first-child{text-align:left}
+[hidden]{display:none!important}
 input,select,button{font:inherit;padding:9px;border-radius:8px;border:1px solid #8886}
 article{border:1px solid #8886;border-radius:10px;padding:14px;margin-top:12px}
 img{display:block;max-width:100%;margin-top:10px}
 </style></head><body>
 <h2>Compras 21Pass</h2>
 <form id="entrar"><input type="password" id="clave" placeholder="Contraseña" required> <button>Entrar</button></form>
-<p id="aviso"></p><div id="lista"></div>
+<div id="filtros" hidden>
+<select id="fPais"></select><select id="fPago"></select><select id="fEstado"></select>
+<label>Desde <input type="date" id="desde"></label><label>Hasta <input type="date" id="hasta"></label>
+<button id="limpiar" type="button">Limpiar</button>
+</div>
+<p id="aviso"></p><div id="resumen"></div><div id="lista"></div>
 <script>
 async function api(datos) {
   const r = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave: clave.value, ...datos }) });
@@ -19,9 +27,45 @@ async function api(datos) {
   return j;
 }
 const el = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
-function pintar({ pedidos }) {
-  const pagado = pedidos.filter(p => p.estado === "Pagado" || p.estado === "Entregado").reduce((s, p) => s + Number(p.precio), 0);
-  aviso.textContent = `${pedidos.length} pedidos. Cobrado: $${pagado.toFixed(2)}`;
+let todos = [];
+const pais = p => p.metodo.split(" - ")[0] || "Sin país";
+const pago = p => p.metodo.split(" - ")[1] || p.metodo || "Sin método";
+const grupo = p => p.estado === "Pendiente" ? 1 : p.estado === "Rechazado" ? 2 : 0;
+const dinero = n => "$" + (n / 100).toFixed(2);
+function sumar(filas) {
+  const t = [0, 0, 0];
+  filas.forEach(p => t[grupo(p)] += Math.round(Number(p.precio) * 100));
+  return t;
+}
+function tabla(titulo, filas, clave) {
+  const t = el("table");
+  const fila = (celdas, tipo) => { const tr = el("tr"); celdas.forEach(c => tr.append(el(tipo, c))); t.append(tr); };
+  fila([titulo, "Aprobadas", "Pendientes", "Rechazadas"], "th");
+  [...new Set(filas.map(clave))].sort().forEach(n => fila([n, ...sumar(filas.filter(p => clave(p) === n)).map(dinero)], "td"));
+  fila(["Total", ...sumar(filas).map(dinero)], "th");
+  return t;
+}
+function opciones(sel, titulo, valores) {
+  const antes = sel.value;
+  sel.replaceChildren(new Option(titulo, ""), ...valores.map(v => new Option(v)));
+  sel.value = valores.includes(antes) ? antes : "";
+}
+function pintar(datos) {
+  todos = datos.pedidos;
+  filtros.hidden = false;
+  opciones(fPais, "Todos los países", [...new Set(todos.map(pais))].sort());
+  opciones(fPago, "Todos los pagos", [...new Set(todos.map(pago))].sort());
+  opciones(fEstado, "Todos los estados", ["Pendiente", "Pagado", "Entregado", "Rechazado"]);
+  filtrar();
+}
+function filtrar() {
+  const pedidos = todos.filter(p => {
+    const dia = new Date(p.fecha).toLocaleDateString("en-CA");
+    return (!fPais.value || pais(p) === fPais.value) && (!fPago.value || pago(p) === fPago.value) &&
+      (!fEstado.value || p.estado === fEstado.value) && (!desde.value || dia >= desde.value) && (!hasta.value || dia <= hasta.value);
+  });
+  resumen.replaceChildren(tabla("País", pedidos, pais), tabla("Tipo de pago", pedidos, pago));
+  aviso.textContent = `${pedidos.length} pedidos`;
   lista.replaceChildren(...pedidos.map(p => {
     const a = el("article");
     const estado = el("select");
@@ -40,5 +84,7 @@ function pintar({ pedidos }) {
     return a;
   }));
 }
+filtros.onchange = filtrar;
+limpiar.onclick = () => { filtros.querySelectorAll("select,input").forEach(c => c.value = ""); filtrar(); };
 entrar.onsubmit = async e => { e.preventDefault(); pintar(await api({})); };
 </script></body></html>
