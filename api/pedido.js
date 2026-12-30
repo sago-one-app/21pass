@@ -1,18 +1,30 @@
+import { randomUUID } from "node:crypto";
 import { buscar } from "./_shopify.js";
+import { db } from "./_db.js";
+const corto = v => String(v || "").trim().slice(0, 80);
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
-  const b = req.body || {};
-  const p = await buscar(b.producto, b.variant_id);
-  if (!p || !p.disponible || !b.nombre || !b.whatsapp || !b.imagen) return res.status(400).json({ error: "Faltan datos" });
-  const texto = [
-    "Pedido nuevo (PENDIENTE de verificar)",
-    `${p.titulo} ${p.variante}`, `Precio: $${p.precio}`, `Pago: ${b.metodo}`,
-    `Cliente: ${b.nombre}`, `WhatsApp: ${b.whatsapp}`
-  ].join("\n").slice(0, 1000);
-  const f = new FormData();
-  f.append("chat_id", process.env.TELEGRAM_CHAT_ID);
-  f.append("caption", texto);
-  f.append("photo", new Blob([Buffer.from(b.imagen, "base64")], { type: "image/jpeg" }), "comprobante.jpg");
-  const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/sendPhoto`, { method: "POST", body: f });
-  r.ok ? res.json({ ok: true }) : res.status(502).json({ error: "No se pudo enviar" });
+  try {
+    const b = req.body || {};
+    const p = await buscar(b.producto, b.variant_id);
+    if (!p || !p.disponible) return res.status(400).json({ error: "Producto no disponible" });
+    if (!corto(b.nombre) || !corto(b.whatsapp) || typeof b.imagen !== "string" || !b.imagen.startsWith("/9j/") || b.imagen.length > 1500000)
+      return res.status(400).json({ error: "Faltan datos o la imagen no es válida" });
+    const id = randomUUID().slice(0, 8).toUpperCase();
+    const pedido = { id, fecha: new Date().toISOString(), juego: p.titulo, version: p.variante, precio: p.precio,
+      metodo: corto(b.metodo), nombre: corto(b.nombre), whatsapp: corto(b.whatsapp), estado: "Pendiente" };
+    await db("SET", `img:${id}`, b.imagen);
+    await db("HSET", "pedidos", id, JSON.stringify(pedido));
+    await avisar(pedido).catch(() => {}); // el aviso no detiene el pedido
+    res.json({ ok: true, id });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: e.message });
+  }
+}
+async function avisar(p) {
+  const { TELEGRAM_TOKEN: t, TELEGRAM_CHAT_ID: c } = process.env;
+  if (!t || !c) return;
+  await fetch(`https://api.telegram.org/bot${t}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: c, text: `Pedido ${p.id}: ${p.juego} $${p.precio}\n${p.nombre} ${p.whatsapp}\nRevise el panel.` }) });
 }

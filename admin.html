@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Panel 21Pass</title>
+<style>
+:root{color-scheme:light dark}
+body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;padding:16px;max-width:700px}
+input,select,button{font:inherit;padding:9px;border-radius:8px;border:1px solid #8886}
+article{border:1px solid #8886;border-radius:10px;padding:14px;margin-top:12px}
+img{display:block;max-width:100%;margin-top:10px}
+</style></head><body>
+<h2>Compras 21Pass</h2>
+<form id="entrar"><input type="password" id="clave" placeholder="Contraseña" required> <button>Entrar</button></form>
+<p id="aviso"></p><div id="lista"></div>
+<script>
+async function api(datos) {
+  const r = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave: clave.value, ...datos }) });
+  const j = await r.json();
+  if (!r.ok) { aviso.textContent = j.error; throw new Error(j.error); }
+  return j;
+}
+const el = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
+function pintar({ pedidos }) {
+  const pagado = pedidos.filter(p => p.estado === "Pagado" || p.estado === "Entregado").reduce((s, p) => s + Number(p.precio), 0);
+  aviso.textContent = `${pedidos.length} pedidos. Cobrado: $${pagado.toFixed(2)}`;
+  lista.replaceChildren(...pedidos.map(p => {
+    const a = el("article");
+    const estado = el("select");
+    ["Pendiente", "Pagado", "Entregado", "Rechazado"].forEach(x => estado.add(new Option(x)));
+    estado.value = p.estado;
+    estado.onchange = async () => pintar(await api({ accion: "estado", id: p.id, estado: estado.value }));
+    const ver = el("button", "Ver comprobante");
+    ver.onclick = async () => {
+      const { imagen } = await api({ accion: "imagen", id: p.id });
+      const img = el("img"); img.alt = "Comprobante"; img.src = "data:image/jpeg;base64," + imagen;
+      a.append(img); ver.remove();
+    };
+    a.append(el("strong", `${p.id} · ${p.juego} ${p.version} · $${p.precio}`),
+      el("div", new Date(p.fecha).toLocaleString("es-PA")),
+      el("div", `${p.nombre} · ${p.whatsapp} · ${p.metodo}`), estado, " ", ver);
+    return a;
+  }));
+}
+entrar.onsubmit = async e => { e.preventDefault(); pintar(await api({})); };
+</script></body></html>

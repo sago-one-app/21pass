@@ -66,11 +66,11 @@ fetch("/api/producto?" + new URLSearchParams(ids)).then(r => r.ok ? r.json() : P
   .catch(() => nombreProducto.textContent = "No encontramos el producto. Vuelva a la tienda e intente de nuevo.");
 async function reducir(file) {
   const img = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const k = Math.min(1, 1200 / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = img.width * k; c.height = img.height * k;
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", .8).split(",")[1];
+  return c.toDataURL("image/jpeg", .7).split(",")[1];
 }
 form.onsubmit = async e => {
   e.preventDefault(); enviar.disabled = true; aviso.textContent = "Enviando…";
