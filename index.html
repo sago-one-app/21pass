@@ -1,35 +1,56 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
-<html>
-<head>
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-  <meta http-equiv="Content-Style-Type" content="text/css">
-  <title></title>
-  <meta name="Generator" content="Cocoa HTML Writer">
-  <meta name="CocoaVersion" content="2775.1">
-  <style type="text/css">
-    body {background-color: #eaecf4}
-    p.p1 {margin: 0.0px 0.0px 0.0px 0.0px; font: 16.0px 'Helvetica Neue'; color: #111422; -webkit-text-stroke: #111422}
-    p.p2 {margin: 0.0px 0.0px 0.0px 0.0px; font: 31.2px '.SF NS'; color: #111422; -webkit-text-stroke: #111422; min-height: 37.0px}
-    p.p3 {margin: 0.0px 0.0px 0.0px 0.0px; font: 16.0px Times; color: #000000; color: rgba(0, 0, 0, 0.85); -webkit-text-stroke: rgba(0, 0, 0, 0.85)}
-    p.p4 {margin: 0.0px 0.0px 16.0px 0.0px; font: 16.0px 'Helvetica Neue'; color: #111422; -webkit-text-stroke: #111422; min-height: 18.0px}
-    p.p5 {margin: 0.0px 0.0px 0.0px 0.0px; font: 16.0px '.SF NS'; color: #111422; -webkit-text-stroke: #111422}
-    p.p6 {margin: 0.0px 0.0px 0.0px 0.0px; font: 16.0px 'Helvetica Neue'; color: #ffffff; -webkit-text-stroke: #ffffff}
-    span.s1 {font-kerning: none; background-color: #ffffff}
-    span.s2 {font-kerning: none}
-    span.s3 {font: 16.0px '.SF NS'; font-kerning: none; color: #111422; background-color: #ffffff; -webkit-text-stroke: 0px #111422}
-    span.s4 {font-kerning: none; background-color: #2c0ed0}
-  </style>
-</head>
-<body>
-<p class="p1"><span class="s1">21Pass</span></p>
-<p class="p1"><span class="s1">Cargando producto…</span></p>
-<p class="p2"><span class="s2"></span><br></p>
-<p class="p3"><span class="s3">Método de pago</span><span class="s1">YappyTransferencia ACH</span></p>
-<p class="p4"><span class="s2"></span><br></p>
-<p class="p5"><span class="s1">21pass.com</span></p>
-<p class="p5"><span class="s1">64105658</span></p>
-<p class="p5"><span class="s1">Foto del comprobante</span></p>
-<p class="p6"><span class="s4"><b>Enviar comprobante</b><b></b></span></p>
-<p class="p4"><span class="s2"></span><br></p>
-</body>
-</html>
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagar en 21Pass</title>
+<style>
+:root{color-scheme:light dark;--f:#eef0f6;--c:#fff;--t:#151a2d;--a:#3b2fd9}
+@media(prefers-color-scheme:dark){:root{--f:#10121c;--c:#1b1e2d;--t:#eef0f6;--a:#8d83ff}}
+body{margin:0;padding:20px;background:var(--f);color:var(--t);font:16px/1.5 system-ui,sans-serif}
+main{max-width:420px;margin:auto;background:var(--c);padding:24px;border-radius:14px}
+#total{font-size:2.6rem;font-weight:800;margin:4px 0}
+label{display:block;margin-top:14px;font-weight:600}
+input,select,button{box-sizing:border-box;width:100%;padding:12px;margin-top:4px;font:inherit;border-radius:8px;border:1px solid #8886}
+button{margin-top:22px;background:var(--a);color:var(--c);border:0;font-weight:700}
+button:disabled{opacity:.5}
+#datos{padding:12px;border-left:4px solid var(--a);white-space:pre-line}
+</style></head><body><main>
+<div>21Pass</div>
+<div id="nombreProducto">Cargando producto…</div><div id="total"></div>
+<form id="form">
+<label>Método de pago<select name="metodo"><option>Yappy</option></select></label>
+<p id="datos"></p>
+<label>Su nombre<input name="nombre" required maxlength="80"></label>
+<label>Su WhatsApp<input name="whatsapp" type="tel" required maxlength="20"></label>
+<label>Foto del comprobante<input name="foto" type="file" accept="image/*" required></label>
+<button id="enviar" disabled>Enviar comprobante</button>
+</form><p id="aviso" role="status"></p>
+</main><script>
+// Datos de cobro
+const PAGOS = {
+  "Yappy": "Envíe el pago por Yappy a: 21pass.com\n64105658"
+};
+const q = new URLSearchParams(location.search);
+const ids = { producto: q.get("producto"), variant_id: q.get("variant_id") };
+const ver = () => datos.textContent = PAGOS[form.metodo.value];
+form.metodo.onchange = ver; ver();
+fetch("/api/producto?" + new URLSearchParams(ids)).then(r => r.ok ? r.json() : Promise.reject())
+  .then(p => { nombreProducto.textContent = `${p.titulo} ${p.variante}`; total.textContent = "$" + p.precio; enviar.disabled = false; })
+  .catch(() => nombreProducto.textContent = "No encontramos el producto. Vuelva a la tienda e intente de nuevo.");
+async function reducir(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = img.width * k; c.height = img.height * k;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", .8).split(",")[1];
+}
+form.onsubmit = async e => {
+  e.preventDefault(); enviar.disabled = true; aviso.textContent = "Enviando…";
+  try {
+    const d = Object.fromEntries(new FormData(form)); delete d.foto;
+    const r = await fetch("/api/pedido", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...d, ...ids, imagen: await reducir(form.foto.files[0]) }) });
+    if (!r.ok) throw 0;
+    form.hidden = true; aviso.textContent = "Recibimos su comprobante. Le escribiremos por WhatsApp al confirmar el pago.";
+  } catch { enviar.disabled = false; aviso.textContent = "No se pudo enviar. Revise la imagen e intente otra vez."; }
+};
+</script></body></html>
