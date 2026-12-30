@@ -16,7 +16,9 @@ button:disabled{opacity:.5}
 <div>21Pass</div>
 <div id="nombreProducto">Cargando producto…</div><div id="total"></div>
 <form id="form">
-<label>Método de pago<select name="metodo"><option>Yappy</option></select></label>
+<label>Consola y versión<select id="version"></select></label>
+<label>País<select id="pais" required></select></label>
+<label>Método de pago<select name="metodo"></select></label>
 <p id="datos"></p>
 <label>Su nombre<input name="nombre" required maxlength="80"></label>
 <label>Su WhatsApp<input name="whatsapp" type="tel" required maxlength="20"></label>
@@ -24,16 +26,43 @@ button:disabled{opacity:.5}
 <button id="enviar" disabled>Enviar comprobante</button>
 </form><p id="aviso" role="status"></p>
 </main><script>
-// Datos de cobro
-const PAGOS = {
-  "Yappy": "Envíe el pago por Yappy a: 21pass.com\n64105658"
+// Datos de cobro por país. Para agregar otro país, copie el bloque de Panamá.
+const PAISES = {
+  "Panamá": {
+    "Yappy": "Envíe el pago por Yappy a: 21pass.com\n64105658"
+  },
+  "Colombia": {
+    "Consultar método": "Antes de pagar, pídanos los datos de pago para Colombia."
+  },
+  "Venezuela": {
+    "Consultar método": "Antes de pagar, pídanos los datos de pago para Venezuela."
+  }
 };
 const q = new URLSearchParams(location.search);
 const ids = { producto: q.get("producto"), variant_id: q.get("variant_id") };
-const ver = () => datos.textContent = PAGOS[form.metodo.value];
-form.metodo.onchange = ver; ver();
+const ver = () => datos.textContent = PAISES[pais.value][form.metodo.value.split(" - ")[1]];
+pais.replaceChildren(...Object.keys(PAISES).map(n => new Option(n)));
+const metodos = () => {
+  form.metodo.replaceChildren(...Object.keys(PAISES[pais.value]).map(n => new Option(n, pais.value + " - " + n)));
+  ver();
+};
+pais.onchange = metodos; form.metodo.onchange = ver; metodos();
 fetch("/api/producto?" + new URLSearchParams(ids)).then(r => r.ok ? r.json() : Promise.reject())
-  .then(p => { nombreProducto.textContent = `${p.titulo} ${p.variante}`; total.textContent = "$" + p.precio; enviar.disabled = false; })
+  .then(p => {
+    nombreProducto.textContent = p.titulo;
+    version.replaceChildren(...p.opciones.map(o => {
+      const op = new Option(o.disponible ? `${o.nombre} - $${o.precio}` : `${o.nombre} (agotado)`, o.id);
+      op.disabled = !o.disponible;
+      return op;
+    }));
+    const libre = p.opciones.find(o => o.id === ids.variant_id && o.disponible) || p.opciones.find(o => o.disponible);
+    const elegir = () => {
+      const o = p.opciones.find(x => x.id === version.value);
+      ids.variant_id = o.id; total.textContent = "$" + o.precio; enviar.disabled = false;
+    };
+    if (!libre) { total.textContent = "Agotado"; return; }
+    version.value = libre.id; version.onchange = elegir; elegir();
+  })
   .catch(() => nombreProducto.textContent = "No encontramos el producto. Vuelva a la tienda e intente de nuevo.");
 async function reducir(file) {
   const img = await createImageBitmap(file);

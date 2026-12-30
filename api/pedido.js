@@ -3,7 +3,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
   const b = req.body || {};
   const p = await buscar(b.producto, b.variant_id);
-  if (!p || !b.nombre || !b.whatsapp || !b.imagen) return res.status(400).json({ error: "Faltan datos" });
+  if (!p || !p.disponible || !b.nombre || !b.whatsapp || !b.imagen) return res.status(400).json({ error: "Faltan datos" });
   const texto = [
     "Pedido nuevo (PENDIENTE de verificar)",
     `${p.titulo} ${p.variante}`, `Precio: $${p.precio}`, `Pago: ${b.metodo}`,

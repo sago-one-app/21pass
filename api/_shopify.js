@@ -5,6 +5,7 @@ export async function buscar(handle, variantId) {
   if (!r.ok) return null;
   const p = await r.json();
   const v = p.variants.find(x => String(x.id) === String(variantId));
-  if (!v || !v.available) return null;
-  return { titulo: p.title, variante: v.title === "Default Title" ? "" : v.title, precio: (v.price / 100).toFixed(2) };
+  if (!v) return null;
+  const opciones = p.variants.map(x => ({ id: String(x.id), nombre: x.title, precio: (x.price / 100).toFixed(2), disponible: x.available }));
+  return { opciones, disponible: v.available, titulo: p.title, variante: v.title === "Default Title" ? "" : v.title, precio: (v.price / 100).toFixed(2) };
 }
