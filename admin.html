@@ -1,90 +1,175 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Panel 21Pass</title>
+<title>Administración 21Pass</title>
 <style>
-:root{color-scheme:light dark}
-body{font:15px/1.5 system-ui,sans-serif;margin:0 auto;padding:16px;max-width:700px}
-#filtros{display:flex;flex-wrap:wrap;gap:8px}
-table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid #8886;padding:6px;text-align:right}td:first-child,th:first-child{text-align:left}
+:root{color-scheme:dark;--f:#000;--c:#0b0f0c;--t:#eafff0;--a:#22e06b;--a2:#0d7a3b;--b:#22e06b33}
+:root[data-tema=claro]{color-scheme:light;--f:#eef5f0;--c:#fff;--t:#0d1f14;--a:#16a34a;--a2:#86d9a5;--b:#0d1f1422}
+body{margin:0;background:var(--f);color:var(--t);font:14px/1.5 system-ui,sans-serif}
 [hidden]{display:none!important}
-input,select,button{font:inherit;padding:9px;border-radius:8px;border:1px solid #8886}
-article{border:1px solid #8886;border-radius:10px;padding:14px;margin-top:12px}
-img{display:block;max-width:100%;margin-top:10px}
+.app{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
+aside{background:var(--c);border-right:1px solid var(--b);padding:16px;display:flex;flex-direction:column;gap:6px}
+main{padding:16px;min-width:0}
+.marca{display:flex;align-items:center;gap:8px;font-size:1.3rem;font-weight:800;margin-bottom:14px}.marca img{height:40px}
+input,select,button{font:inherit;padding:9px 12px;border-radius:10px;border:1px solid var(--b);background:var(--c);color:inherit}
+button{cursor:pointer}aside button{text-align:left;border:0}
+button.p,aside button[aria-pressed=true]{background:var(--a);color:#000;font-weight:700}
+.filtros,.acciones{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tarjetas,.pedidos,.graficos{display:grid;gap:12px;margin-top:12px}
+.tarjetas{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.graficos{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.pedidos{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.caja{background:var(--c);border:1px solid var(--b);border-radius:16px;padding:16px;text-align:left}
+.caja b.g{display:block;font-size:1.8rem}
+.tarjetas .caja:first-child{background:linear-gradient(135deg,var(--a),var(--a2));color:#000}
+.barras{display:flex;align-items:flex-end;gap:10px;height:180px;margin-top:12px}
+.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;gap:3px}
+.col i{display:block;background:var(--a);border-radius:5px}.col i.pe{background:var(--a2)}
+.dona{width:170px;height:170px;border-radius:50%;margin:12px auto;-webkit-mask:radial-gradient(transparent 55%,#000 56%);mask:radial-gradient(transparent 55%,#000 56%)}
+.punto{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+svg{width:100%;height:180px;margin-top:12px}
+.est{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:700;color:#000;background:#ffd34d}
+.Pagado,.Entregado{background:var(--a)}.Rechazado{background:#ff6b6b}
+article img{max-width:100%;margin-top:10px}
+#entrar{max-width:320px;margin:20vh auto;padding:16px;display:grid;gap:10px}
+@media(max-width:700px){.app{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap;border:0}.marca{width:100%;margin:0}.graficos{grid-template-columns:1fr}}
 </style></head><body>
-<h2>Compras 21Pass</h2>
-<form id="entrar"><input type="password" id="clave" placeholder="Contraseña" required> <button>Entrar</button></form>
-<div id="filtros" hidden>
+<form id="entrar" class="caja"><div class="marca"><img src="/logo.png" alt="" onerror="this.remove()">21Pass</div><input type="password" id="clave" placeholder="Contraseña" required><button class="p">Entrar</button></form>
+<p id="aviso" role="status"></p>
+<div id="panel" class="app" hidden>
+<aside><div class="marca"><img src="/logo.png" alt="" onerror="this.remove()">21Pass</div>
+<button id="vResumen" aria-pressed="true">Resumen</button><button id="vPedidos">Pedidos</button><button id="recargar">Actualizar</button><button id="tema"></button><button id="salir">Salir</button></aside>
+<main>
+<h2>Reporte de ventas</h2>
+<div id="filtros" class="filtros">
+<input id="texto" type="search" placeholder="Buscar nombre, juego o número">
 <select id="fPais"></select><select id="fPago"></select><select id="fEstado"></select>
 <label>Desde <input type="date" id="desde"></label><label>Hasta <input type="date" id="hasta"></label>
-<button id="limpiar" type="button">Limpiar</button>
+<button id="limpiar">Limpiar</button>
 </div>
-<p id="aviso"></p><div id="resumen"></div><div id="lista"></div>
+<div id="tarjetas" class="tarjetas"></div>
+<div id="graficos" class="graficos"></div>
+<div id="lista" class="pedidos" hidden></div>
+</main></div>
 <script>
+let todos = [];
+const el = (tag, texto, clase) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (clase) e.className = clase; return e; };
 async function api(datos) {
   const r = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave: clave.value, ...datos }) });
   const j = await r.json();
   if (!r.ok) { aviso.textContent = j.error; throw new Error(j.error); }
-  return j;
+  aviso.textContent = ""; return j;
 }
-const el = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
-let todos = [];
-const pais = p => p.metodo.split(" - ")[0] || "Sin país";
-const pago = p => p.metodo.split(" - ")[1] || p.metodo || "Sin método";
-const grupo = p => p.estado === "Pendiente" ? 1 : p.estado === "Rechazado" ? 2 : 0;
-const dinero = n => "$" + (n / 100).toFixed(2);
-function sumar(filas) {
-  const t = [0, 0, 0];
-  filas.forEach(p => t[grupo(p)] += Math.round(Number(p.precio) * 100));
-  return t;
-}
-function tabla(titulo, filas, clave) {
-  const t = el("table");
-  const fila = (celdas, tipo) => { const tr = el("tr"); celdas.forEach(c => tr.append(el(tipo, c))); t.append(tr); };
-  fila([titulo, "Aprobadas", "Pendientes", "Rechazadas"], "th");
-  [...new Set(filas.map(clave))].sort().forEach(n => fila([n, ...sumar(filas.filter(p => clave(p) === n)).map(dinero)], "td"));
-  fila(["Total", ...sumar(filas).map(dinero)], "th");
-  return t;
-}
+const pais = p => p.metodo.split(" - ")[0];
+const pago = p => p.metodo.split(" - ")[1] || p.metodo;
+const aprobado = p => p.estado === "Pagado" || p.estado === "Entregado";
+const suma = f => f.reduce((s, p) => s + Math.round(p.precio * 100), 0) / 100;
 function opciones(sel, titulo, valores) {
   const antes = sel.value;
   sel.replaceChildren(new Option(titulo, ""), ...valores.map(v => new Option(v)));
   sel.value = valores.includes(antes) ? antes : "";
 }
-function pintar(datos) {
-  todos = datos.pedidos;
-  filtros.hidden = false;
+function cargar({ pedidos }) {
+  todos = pedidos; entrar.hidden = true; panel.hidden = false;
   opciones(fPais, "Todos los países", [...new Set(todos.map(pais))].sort());
   opciones(fPago, "Todos los pagos", [...new Set(todos.map(pago))].sort());
   opciones(fEstado, "Todos los estados", ["Pendiente", "Pagado", "Entregado", "Rechazado"]);
-  filtrar();
+  pintar();
 }
-function filtrar() {
-  const pedidos = todos.filter(p => {
-    const dia = new Date(p.fecha).toLocaleDateString("en-CA");
-    return (!fPais.value || pais(p) === fPais.value) && (!fPago.value || pago(p) === fPago.value) &&
-      (!fEstado.value || p.estado === fEstado.value) && (!desde.value || dia >= desde.value) && (!hasta.value || dia <= hasta.value);
+function vista(v) {
+  vResumen.setAttribute("aria-pressed", v === 0); vPedidos.setAttribute("aria-pressed", v === 1);
+  tarjetas.hidden = graficos.hidden = v === 1; lista.hidden = v === 0;
+}
+const caja = titulo => { const c = el("div", "", "caja"); c.append(el("strong", titulo)); return c; };
+const dia = p => new Date(p.fecha).toLocaleDateString("en-CA");
+function agrupar(f, clave) {
+  return [...new Set(f.map(clave))].sort().map(n => {
+    const g = f.filter(p => clave(p) === n);
+    return [n, suma(g.filter(aprobado)), suma(g.filter(p => p.estado === "Pendiente"))];
   });
-  resumen.replaceChildren(tabla("País", pedidos, pais), tabla("Tipo de pago", pedidos, pago));
-  aviso.textContent = `${pedidos.length} pedidos`;
-  lista.replaceChildren(...pedidos.map(p => {
-    const a = el("article");
-    const estado = el("select");
-    ["Pendiente", "Pagado", "Entregado", "Rechazado"].forEach(x => estado.add(new Option(x)));
-    estado.value = p.estado;
-    estado.onchange = async () => pintar(await api({ accion: "estado", id: p.id, estado: estado.value }));
-    const ver = el("button", "Ver comprobante");
+}
+function barras(titulo, datos) {
+  const c = caja(titulo), zona = el("div", "", "barras");
+  const max = Math.max(1, ...datos.map(d => d[1] + d[2]));
+  datos.forEach(([n, ok, pe]) => {
+    const col = el("div", "", "col"); col.title = `${n}: $${ok.toFixed(2)} aprobado, $${pe.toFixed(2)} pendiente`;
+    [[pe, "pe"], [ok, ""]].forEach(([v, k]) => { const i = el("i", "", k); i.style.height = (v / max * 80) + "%"; col.append(i); });
+    col.append(el("small", n)); zona.append(col);
+  });
+  c.append(zona, el("small", "Color intenso: aprobado. Color suave: pendiente."));
+  return c;
+}
+function dona(titulo, datos) {
+  const c = caja(titulo), colores = ["#22e06b", "#38bdf8", "#ffd34d", "#ff6b6b", "#c084fc", "#fb923c", "#2dd4bf"];
+  const total = datos.reduce((s, d) => s + d[1], 0);
+  let desdeP = 0;
+  const partes = datos.map((d, i) => { const ini = desdeP; desdeP += total ? d[1] / total * 100 : 0; return `${colores[i % 7]} ${ini}% ${desdeP}%`; });
+  const aro = el("div", "", "dona"); aro.style.background = total ? `conic-gradient(${partes})` : "var(--b)";
+  c.append(aro, ...datos.map((d, i) => { const l = el("div", `${d[0]}: $${d[1].toFixed(2)}`), p = el("span", "", "punto"); p.style.background = colores[i % 7]; l.prepend(p); return l; }));
+  return c;
+}
+function linea(titulo, datos) {
+  const c = caja(titulo), ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), l = document.createElementNS(ns, "polyline");
+  const max = Math.max(1, ...datos.map(d => d[1])), paso = 300 / Math.max(1, datos.length - 1);
+  svg.setAttribute("viewBox", "0 0 300 100"); svg.setAttribute("preserveAspectRatio", "none");
+  l.setAttribute("points", datos.map((d, i) => `${i * paso},${95 - d[1] / max * 90}`).join(" "));
+  l.style.cssText = "fill:none;stroke:var(--a);stroke-width:2";
+  svg.append(l);
+  c.append(svg, el("small", datos.length ? `${datos[0][0]} a ${datos.at(-1)[0]}. Máximo del día: $${max.toFixed(2)}` : "Sin datos"));
+  return c;
+}
+async function cambiar(id, estado) { cargar(await api({ accion: "estado", id, estado })); }
+function pintar() {
+  const t = texto.value.toLowerCase();
+  const f = todos.filter(p => {
+    return (!t || `${p.id} ${p.nombre} ${p.juego} ${p.whatsapp} ${p.correo}`.toLowerCase().includes(t)) &&
+      (!fPais.value || pais(p) === fPais.value) && (!fPago.value || pago(p) === fPago.value) &&
+      (!fEstado.value || p.estado === fEstado.value) && (!desde.value || dia(p) >= desde.value) && (!hasta.value || dia(p) <= hasta.value);
+  });
+  const ok = f.filter(aprobado);
+  tarjetas.replaceChildren(...[["Ventas aprobadas", "$" + suma(ok).toFixed(2), `${ok.length} pedidos`, ""],
+    ["Pedidos", f.length, "en total", ""],
+    ["Pendientes", "$" + suma(f.filter(p => p.estado === "Pendiente")).toFixed(2), `${f.filter(p => p.estado === "Pendiente").length} pedidos`, "Pendiente"],
+    ["Rechazadas", "$" + suma(f.filter(p => p.estado === "Rechazado")).toFixed(2), `${f.filter(p => p.estado === "Rechazado").length} pedidos`, "Rechazado"]
+  ].map(([titulo, valor, nota, estado]) => {
+    const c = el("button", "", "caja");
+    c.append(el("span", titulo), el("b", valor, "g"), el("small", nota));
+    c.onclick = () => { fEstado.value = estado; vista(1); pintar(); };
+    return c;
+  }));
+  graficos.replaceChildren(barras("Ventas por mes", agrupar(f, p => dia(p).slice(0, 7)).slice(-7)),
+    dona("Aprobado por tipo de pago", agrupar(f, pago)), barras("Ventas por país", agrupar(f, pais)),
+    linea("Crecimiento de ventas", agrupar(f, dia).slice(-30)));
+  lista.replaceChildren(...(f.length ? f.map(p => {
+    const a = el("article", "", "caja"), acciones = el("div", "", "acciones");
+    ["Pagado", "Entregado", "Rechazado", "Pendiente"].filter(x => x !== p.estado).forEach(x => {
+      const b = el("button", x === "Pendiente" ? "Volver a pendiente" : "Marcar " + x.toLowerCase());
+      b.onclick = () => cambiar(p.id, x); acciones.append(b);
+    });
+    const ver = el("button", "Ver comprobante", "p");
     ver.onclick = async () => {
       const { imagen } = await api({ accion: "imagen", id: p.id });
       const img = el("img"); img.alt = "Comprobante"; img.src = "data:image/jpeg;base64," + imagen;
       a.append(img); ver.remove();
     };
-    a.append(el("strong", `${p.id} · ${p.juego} ${p.version} · $${p.precio}`),
-      el("div", new Date(p.fecha).toLocaleString("es-PA")),
-      el("div", `${p.nombre} · ${p.whatsapp} · ${p.correo || "sin correo"} · ${p.metodo}`), estado, " ", ver);
+    acciones.prepend(ver);
+    a.append(el("span", p.estado, "est " + p.estado), el("b", "$" + p.precio, "g"), el("strong", `${p.juego} ${p.version}`),
+      el("div", `${p.id} · ${new Date(p.fecha).toLocaleString("es-PA")}`), el("div", p.metodo),
+      el("div", `${p.nombre} · ${p.whatsapp}`), el("div", p.correo || ""), acciones);
     return a;
-  }));
+  }) : [el("p", "No hay pedidos con estos filtros.")]));
 }
-filtros.onchange = filtrar;
-limpiar.onclick = () => { filtros.querySelectorAll("select,input").forEach(c => c.value = ""); filtrar(); };
-entrar.onsubmit = async e => { e.preventDefault(); pintar(await api({})); };
+function ponerTema(t) {
+  document.documentElement.dataset.tema = t;
+  tema.textContent = t === "claro" ? "Modo oscuro" : "Modo claro";
+  try { localStorage.setItem("tema", t); } catch {}
+}
+let guardado; try { guardado = localStorage.getItem("tema"); } catch {}
+ponerTema(guardado || "oscuro");
+tema.onclick = () => ponerTema(document.documentElement.dataset.tema === "claro" ? "oscuro" : "claro");
+salir.onclick = () => location.reload();
+entrar.onsubmit = async e => { e.preventDefault(); cargar(await api({})); };
+recargar.onclick = async () => cargar(await api({}));
+vResumen.onclick = () => vista(0); vPedidos.onclick = () => vista(1);
+filtros.oninput = pintar;
+limpiar.onclick = () => { filtros.querySelectorAll("select,input").forEach(c => c.value = ""); pintar(); };
 </script></body></html>

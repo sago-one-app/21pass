@@ -20,8 +20,16 @@ input,select{background:#000;color:var(--t);border-color:#22e06b88}
 .fila button[aria-pressed=true]{background:var(--a);color:#000}
 [hidden]{display:none!important}
 .alerta{border:1px solid var(--a);border-radius:8px;padding:12px}
+.marca{display:flex;align-items:center;gap:8px;font-weight:800;font-size:1.3rem}.marca img{height:40px}
+#lista button{display:flex;justify-content:space-between;gap:8px;margin-top:8px;background:#000;color:var(--t);border:1px solid #22e06b55;text-align:left}
+#lista button[aria-pressed=true]{border:2px solid var(--a)}
+#lista small{display:block;color:var(--a);font-weight:400}
+.dato{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;overflow-wrap:anywhere}
+.dato button{width:auto;margin:0;padding:6px 12px}
+.num{display:inline-block;width:26px;border-radius:50%;background:var(--a);color:#000;text-align:center}
+#previa{max-width:100%;margin-top:10px}
 </style></head><body><main>
-<div>21Pass</div>
+<div class="marca"><img src="/logo.png" alt="" onerror="this.remove()">21Pass</div>
 <img id="portada" alt="" hidden>
 <div id="nombreProducto">Cargando producto…</div><div id="total"></div>
 <form id="form">
@@ -44,26 +52,23 @@ input,select{background:#000;color:var(--t);border-color:#22e06b88}
 </section>
 <section id="paso3" hidden>
 <p id="resumen" class="alerta"></p>
-<label>Método de pago<select name="metodo"></select></label>
-<p id="datos"></p>
-<label>Foto del comprobante<input name="foto" type="file" accept="image/*"></label>
-<button id="enviar">Enviar comprobante</button>
+<label>¿Tiene un código GameBack o de descuento?<input id="codigo" maxlength="30"></label>
+<button type="button" id="aplicar">Aplicar</button>
+<p id="estadoCodigo" role="status"></p>
+<div id="lista"></div>
+<input type="hidden" name="metodo">
+<div id="pago" hidden>
+<div id="datos" class="alerta"></div>
+<label><span class="num">1</span> Adjunta el comprobante<input name="foto" type="file" accept="image/*"></label>
+<img id="previa" alt="Vista previa del comprobante" hidden>
+<button id="enviar">Paga y sube tu comprobante</button>
+</div>
 <div class="fila"><button type="button" id="volver2">Volver</button></div>
 </section>
+
 </form><p id="aviso" role="status"></p>
-</main><script>
-// Datos de cobro por país. Para agregar otro país, copie el bloque de Panamá.
-const PAISES = {
-  "Panamá": {
-    "Yappy": "Envíe el pago por Yappy a: 21pass.com\n64105658"
-  },
-  "Colombia": {
-    "Consultar método": "Antes de pagar, pídanos los datos de pago para Colombia."
-  },
-  "Venezuela": {
-    "Consultar método": "Antes de pagar, pídanos los datos de pago para Venezuela."
-  }
-};
+</main><script type="module">
+import { PAISES, METODOS, calcular } from "/metodos.js";
 const q = new URLSearchParams(location.search);
 const ids = { producto: q.get("producto"), variant_id: q.get("variant_id") };
 let prod;
@@ -103,18 +108,54 @@ verificar.onclick = async () => {
     verificado.textContent = `Disponible: ${version.selectedOptions[0].text}. Ahora elija su país.`;
   } catch { reiniciar(); verificado.textContent = "No está disponible. Elija otra versión o intente de nuevo."; }
 };
-pais.replaceChildren(...Object.keys(PAISES).map(n => new Option(n)));
+pais.replaceChildren(...PAISES.map(n => new Option(n)));
 const mostrar = n => [paso1, paso2, paso3].forEach((s, i) => s.hidden = i !== n - 1);
-const ver = () => datos.textContent = PAISES[pais.value][form.metodo.value.split(" - ")[1]];
-form.metodo.onchange = ver;
+let rebaja = 0, codigoOk = "";
+const el = (tag, texto) => { const e = document.createElement(tag); if (texto) e.textContent = texto; return e; };
+function elegirPago(m, precio) {
+  form.metodo.value = pais.value + " - " + m.nombre;
+  datos.replaceChildren(el("strong", `${m.nombre}: pague $${calcular(precio, m.ajuste, rebaja)}`),
+    ...Object.entries(m.datos).map(([k, v]) => {
+      const fila = el("div"); fila.className = "dato";
+      const b = el("button", "Copiar"); b.type = "button";
+      b.onclick = () => navigator.clipboard.writeText(v).then(() => b.textContent = "Copiado", () => b.textContent = "Copie a mano");
+      fila.append(el("span", `${k}: ${v}`), b); return fila;
+    }));
+  pago.hidden = false;
+}
+function pintarPagos() {
+  const precio = prod.opciones.find(o => o.id === ids.variant_id).precio;
+  pago.hidden = true; form.metodo.value = "";
+  lista.replaceChildren(...METODOS.filter(m => m.paises.includes(pais.value)).map(m => {
+    const b = el("button"); b.type = "button"; b.disabled = !m.datos;
+    const izq = el("span", m.nombre);
+    if (m.ajuste) izq.append(el("small", m.ajuste < 0 ? `Ahorra ${-m.ajuste} %` : `Incluye ${m.ajuste} % de recargo`));
+    b.append(izq, el("span", m.datos ? `$${calcular(precio, m.ajuste, rebaja)}` : "Próximamente"));
+    b.onclick = () => {
+      lista.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      elegirPago(m, precio);
+    };
+    return b;
+  }));
+}
+aplicar.onclick = async () => {
+  const c = codigo.value.trim();
+  try {
+    const { descuento } = await (await fetch("/api/codigo?" + new URLSearchParams({ codigo: c }))).json();
+    rebaja = descuento; codigoOk = descuento ? c : "";
+    estadoCodigo.textContent = descuento ? `Descuento de ${descuento} % aplicado.` : "Código no válido.";
+    pintarPagos();
+  } catch { estadoCodigo.textContent = "No se pudo revisar el código."; }
+};
+codigo.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); aplicar.click(); } };
+form.foto.onchange = () => { const f = form.foto.files[0]; previa.hidden = !f; if (f) previa.src = URL.createObjectURL(f); };
 continuar.onclick = () => mostrar(2);
 volver1.onclick = () => mostrar(1);
 volver2.onclick = () => mostrar(2);
 irPago.onclick = () => {
   const campos = [form.nombre, form.whatsapp, form.correo];
   for (const c of campos) { c.required = true; c.value = c.value.trim(); if (!c.reportValidity()) return; }
-  form.metodo.replaceChildren(...Object.keys(PAISES[pais.value]).map(n => new Option(n, pais.value + " - " + n)));
-  ver();
+  pintarPagos();
   resumen.textContent = `${prod.titulo} · ${version.selectedOptions[0].text} · ${form.nombre.value} · ${form.whatsapp.value} · ${form.correo.value}`;
   mostrar(3);
 };
@@ -129,10 +170,10 @@ async function reducir(file) {
 form.onsubmit = async e => {
   e.preventDefault();
   if (paso3.hidden) return;
-  if (!form.foto.files[0]) { aviso.textContent = "Adjunte la foto del comprobante."; return; }
+  if (!form.metodo.value || !form.foto.files[0]) { aviso.textContent = "Elija un método de pago y adjunte el comprobante."; return; }
   enviar.disabled = true; aviso.textContent = "Enviando…";
   try {
-    const d = Object.fromEntries(new FormData(form)); delete d.foto;
+    const d = Object.fromEntries(new FormData(form)); delete d.foto; d.codigo = codigoOk;
     const r = await fetch("/api/pedido", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...d, ...ids, imagen: await reducir(form.foto.files[0]) }) });
     if (!r.ok) throw new Error(`${r.status} ${(await r.json().catch(() => ({}))).error || ""}`);
